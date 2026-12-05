@@ -11,16 +11,16 @@
 /* Usage
  *
  * Parameters:
- *     lumaY_strength   : lumaY_origin_tune   : lumaY_patch_size   : lumaY_range   : lumaY_frames   : lumaY_prefilter   :
- *     chromaB_strength : chromaB_origin_tune : chromaB_patch_size : chromaB_range : chromaB_frames : chromaB_prefilter :
- *     chromaR_strength : chromaR_origin_tune : chromaR_patch_size : chromaR_range : chromaR_frames : chromaR_prefilter
+ *     lumaY_strength   : lumaY_origin_tune   : lumaY_patch_size   : lumaY_range   : lumaY_frames   : lumaY_decay_shape   : lumaY_prefilter   :
+ *     chromaB_strength : chromaB_origin_tune : chromaB_patch_size : chromaB_range : chromaB_frames : chromaB_decay_shape : chromaB_prefilter :
+ *     chromaR_strength : chromaR_origin_tune : chromaR_patch_size : chromaR_range : chromaR_frames : chromaR_decay_shape : chromaR_prefilter
  *
  * Defaults:
- *     6:1:7:3:2:0 for each channel (equivalent to 6:1:7:3:2:0:6:1:7:3:2:0:6:1:7:3:2:0)
+ *     6:1:7:3:2:1:0 for each channel (equivalent to 6:1:7:3:2:1:0:6:1:7:3:2:1:0:6:1:7:3:2:1:0)
  *
- * Parameters cascade, e.g. 6:0.8:7:3:3:0:4:1 sets:
+ * Parameters cascade, e.g. 6:0.8:7:3:3:1:0:4:1 sets:
  *     strength 6, origin tune 0.8 for luma
- *     patch size 7, range 3, frames 3, prefilter 0 for all channels
+ *     patch size 7, range 3, frames 3, decay shape 1, prefilter 0 for all channels
  *     strength 4, origin tune 1 for both chroma channels
  *
  * Strength is relative and must be adjusted; ALL parameters affect overall strength.
@@ -28,6 +28,7 @@
  * Large patch size (>9) may greatly reduce quality by clobbering detail.
  * Larger search range increases quality; however, computation time increases exponentially.
  * Large number of frames (film >3, animation >6) may cause temporal smearing.
+ * Decay shape affects detail by adjusting the weight ratio of similar/dissimilar patches (normal 1, more 2/3/4).
  * Prefiltering can potentially improve weight decisions, yielding better results for difficult sources.
  *
  * Prefilter enum combos:
@@ -65,6 +66,8 @@
 #define NLMEANS_RANGE_CHROMA_DEFAULT       3
 #define NLMEANS_FRAMES_LUMA_DEFAULT        2
 #define NLMEANS_FRAMES_CHROMA_DEFAULT      2
+#define NLMEANS_DECAY_SHAPE_LUMA_DEFAULT   1
+#define NLMEANS_DECAY_SHAPE_CHROMA_DEFAULT 1
 #define NLMEANS_PREFILTER_LUMA_DEFAULT     0
 #define NLMEANS_PREFILTER_CHROMA_DEFAULT   0
 
@@ -91,6 +94,7 @@
 
 #define NLMEANS_WEIGHT_TABLE_SIZE 4096
 #define NLMEANS_WEIGHT_TABLE_MIN  0.0005
+#define NLMEANS_WEIGHT_TABLE_SPAN (-log(NLMEANS_WEIGHT_TABLE_MIN))
 
 typedef struct
 {
@@ -138,11 +142,13 @@ struct hb_filter_private_s
     int    patch_size[3];  // pixel context region width  (must be odd)
     int    range[3];       // spatial search window width (must be odd)
     int    nframes[3];     // temporal search depth in frames
+    int    decay_shape[3]; // weight decay shape (1=linear, 2=gauss, 3=cubic, 4=quartic)
     int    prefilter[3];   // prefilter mode, can improve weight analysis
     int    threads;        // number of frame threads to use, 0 == auto
 
+    double exponent_scale[3];
     float  weight_table[3][NLMEANS_WEIGHT_TABLE_SIZE];
-    float  weight_table_index_factor[3];
+    double weight_table_scale[3];
     uint64_t weight_table_diff2_max[3];
 
     NLMeansFunctions functions;
@@ -170,8 +176,10 @@ struct hb_filter_private_s
                                     double origin_tune,
                                     int n,
                                     int r,
+                              const int decay_shape,
+                              const double exponent_scale,
                               const float *weight_table,
-                              const float  weight_table_index_factor,
+                              const double weight_table_scale,
                               const uint64_t weight_table_diff2_max);
 
     Frame      *frame;
@@ -197,13 +205,16 @@ static void nlmeans_filter_work(void *thread_args_v);
 static const char nlmeans_template[] =
     "y-strength=^"HB_FLOAT_REG"$:y-origin-tune=^"HB_FLOAT_REG"$:"
     "y-patch-size=^"HB_INT_REG"$:y-range=^"HB_INT_REG"$:"
-    "y-frame-count=^"HB_INT_REG"$:y-prefilter=^"HB_INT_REG"$:"
+    "y-frame-count=^"HB_INT_REG"$:y-decay-shape=^"HB_INT_REG"$:"
+    "y-prefilter=^"HB_INT_REG"$:"
     "cb-strength=^"HB_FLOAT_REG"$:cb-origin-tune=^"HB_FLOAT_REG"$:"
     "cb-patch-size=^"HB_INT_REG"$:cb-range=^"HB_INT_REG"$:"
-    "cb-frame-count=^"HB_INT_REG"$:cb-prefilter=^"HB_INT_REG"$:"
+    "cb-frame-count=^"HB_INT_REG"$:cb-decay-shape=^"HB_INT_REG"$:"
+    "cb-prefilter=^"HB_INT_REG"$:"
     "cr-strength=^"HB_FLOAT_REG"$:cr-origin-tune=^"HB_FLOAT_REG"$:"
     "cr-patch-size=^"HB_INT_REG"$:cr-range=^"HB_INT_REG"$:"
-    "cr-frame-count=^"HB_INT_REG"$:cr-prefilter=^"HB_INT_REG"$:"
+    "cr-frame-count=^"HB_INT_REG"$:cr-decay-shape=^"HB_INT_REG"$:"
+    "cr-prefilter=^"HB_INT_REG"$:"
     "threads=^"HB_INT_REG"$";
 
 hb_filter_object_t hb_filter_nlmeans =
@@ -290,6 +301,7 @@ static int nlmeans_init(hb_filter_object_t *filter,
         pv->patch_size[c]  = -1;
         pv->range[c]       = -1;
         pv->nframes[c]     = -1;
+        pv->decay_shape[c] = -1;
         pv->prefilter[c]   = -1;
     }
     pv->threads = -1;
@@ -303,6 +315,7 @@ static int nlmeans_init(hb_filter_object_t *filter,
         hb_dict_extract_int(&pv->patch_size[0],     dict, "y-patch-size");
         hb_dict_extract_int(&pv->range[0],          dict, "y-range");
         hb_dict_extract_int(&pv->nframes[0],        dict, "y-frame-count");
+        hb_dict_extract_int(&pv->decay_shape[0],    dict, "y-decay-shape");
         hb_dict_extract_int(&pv->prefilter[0],      dict, "y-prefilter");
 
         hb_dict_extract_double(&pv->strength[1],    dict, "cb-strength");
@@ -310,6 +323,7 @@ static int nlmeans_init(hb_filter_object_t *filter,
         hb_dict_extract_int(&pv->patch_size[1],     dict, "cb-patch-size");
         hb_dict_extract_int(&pv->range[1],          dict, "cb-range");
         hb_dict_extract_int(&pv->nframes[1],        dict, "cb-frame-count");
+        hb_dict_extract_int(&pv->decay_shape[1],    dict, "cb-decay-shape");
         hb_dict_extract_int(&pv->prefilter[1],      dict, "cb-prefilter");
 
         hb_dict_extract_double(&pv->strength[2],    dict, "cr-strength");
@@ -317,6 +331,7 @@ static int nlmeans_init(hb_filter_object_t *filter,
         hb_dict_extract_int(&pv->patch_size[2],     dict, "cr-patch-size");
         hb_dict_extract_int(&pv->range[2],          dict, "cr-range");
         hb_dict_extract_int(&pv->nframes[2],        dict, "cr-frame-count");
+        hb_dict_extract_int(&pv->decay_shape[2],    dict, "cr-decay-shape");
         hb_dict_extract_int(&pv->prefilter[2],      dict, "cr-prefilter");
 
         hb_dict_extract_int(&pv->threads,           dict, "threads");
@@ -331,6 +346,7 @@ static int nlmeans_init(hb_filter_object_t *filter,
         if (pv->patch_size[c]  == -1) { pv->patch_size[c]  = pv->patch_size[c-1]; }
         if (pv->range[c]       == -1) { pv->range[c]       = pv->range[c-1]; }
         if (pv->nframes[c]     == -1) { pv->nframes[c]     = pv->nframes[c-1]; }
+        if (pv->decay_shape[c] == -1) { pv->decay_shape[c] = pv->decay_shape[c-1]; }
         if (pv->prefilter[c]   == -1) { pv->prefilter[c]   = pv->prefilter[c-1]; }
     }
 
@@ -345,6 +361,7 @@ static int nlmeans_init(hb_filter_object_t *filter,
         if (pv->patch_size[c]  == -1) { pv->patch_size[c]  = c == 0 ? NLMEANS_PATCH_SIZE_LUMA_DEFAULT  : NLMEANS_PATCH_SIZE_CHROMA_DEFAULT; }
         if (pv->range[c]       == -1) { pv->range[c]       = c == 0 ? NLMEANS_RANGE_LUMA_DEFAULT       : NLMEANS_RANGE_CHROMA_DEFAULT; }
         if (pv->nframes[c]     == -1) { pv->nframes[c]     = c == 0 ? NLMEANS_FRAMES_LUMA_DEFAULT      : NLMEANS_FRAMES_CHROMA_DEFAULT; }
+        if (pv->decay_shape[c] == -1) { pv->decay_shape[c] = c == 0 ? NLMEANS_DECAY_SHAPE_LUMA_DEFAULT : NLMEANS_DECAY_SHAPE_CHROMA_DEFAULT; }
         if (pv->prefilter[c]   == -1) { pv->prefilter[c]   = c == 0 ? NLMEANS_PREFILTER_LUMA_DEFAULT   : NLMEANS_PREFILTER_CHROMA_DEFAULT; }
 
         // Sanitize
@@ -360,6 +377,8 @@ static int nlmeans_init(hb_filter_object_t *filter,
         if (pv->range[c] > NLMEANS_RANGE_MAX) { pv->range[c] = NLMEANS_RANGE_MAX; }
         if (pv->nframes[c] < 1)         { pv->nframes[c] = 1; }
         if (pv->nframes[c] > NLMEANS_FRAMES_MAX) { pv->nframes[c] = NLMEANS_FRAMES_MAX; }
+        if (pv->decay_shape[c] < 1)     { pv->decay_shape[c] = 1; }
+        if (pv->decay_shape[c] > 4)     { pv->decay_shape[c] = 4; }
         if (pv->prefilter[c] < 0)       { pv->prefilter[c] = 0; }
 
         // Set max_frames to the largest temporal search depth for any plane
@@ -368,20 +387,21 @@ static int nlmeans_init(hb_filter_object_t *filter,
         // Scale strength with bit depth
         pv->strength[c] *= pv->depth > 8 ? 1 << (pv->depth - 8) : 1;
 
-        // Precompute weight table
-        float *weight_table              = &pv->weight_table[c][0];
-        float *weight_table_index_factor = &pv->weight_table_index_factor[c];
-        uint64_t *weight_table_diff2_max = &pv->weight_table_diff2_max[c];
-        const float exponent_scale       = 1.0 / (((double)(pv->patch_size[c] * (double)(pv->patch_size[c]))) * ((double)(pv->strength[c]) * (double)(pv->strength[c])));
-        const float weight_table_scale   = NLMEANS_WEIGHT_TABLE_SIZE / (-log(NLMEANS_WEIGHT_TABLE_MIN));
-        *(weight_table_index_factor)     = exponent_scale * weight_table_scale;
-        const double diff2_max_d          = NLMEANS_WEIGHT_TABLE_SIZE / (double)(*weight_table_index_factor);
-        *(weight_table_diff2_max)        = diff2_max_d >= (double)(UINT64_MAX) ? UINT64_MAX : (uint64_t)(diff2_max_d);
+        // Precompute exponent scale for weight calculation
+        pv->exponent_scale[c] = 1.0 / (((double)(pv->patch_size[c] * (double)(pv->patch_size[c]))) * ((double)(pv->strength[c]) * (double)(pv->strength[c])));
+
+        // Precompute weight table and scale
+        float *weight_table = &pv->weight_table[c][0];
         for (int i = 0; i < NLMEANS_WEIGHT_TABLE_SIZE; i++)
         {
-            weight_table[i] = exp(-i/weight_table_scale);
+            weight_table[i] = exp(-i * (double)(NLMEANS_WEIGHT_TABLE_SPAN) / (double)(NLMEANS_WEIGHT_TABLE_SIZE - 1));
         }
         weight_table[NLMEANS_WEIGHT_TABLE_SIZE-1] = 0;
+        pv->weight_table_scale[c] = (NLMEANS_WEIGHT_TABLE_SIZE - 1) / (double)(NLMEANS_WEIGHT_TABLE_SPAN);
+
+        // Precompute maximum squared difference for weight table
+        const double diff2_max_d  = NLMEANS_WEIGHT_TABLE_SIZE / (pv->exponent_scale[c] * pv->weight_table_scale[c]);
+        pv->weight_table_diff2_max[c] = diff2_max_d >= (double)(UINT64_MAX) ? UINT64_MAX : (uint64_t)(diff2_max_d);
     }
 
     // Threads
@@ -541,8 +561,10 @@ static void nlmeans_filter_work(void *thread_args_v)
                           pv->origin_tune[c],
                           pv->patch_size[c],
                           pv->range[c],
+                          pv->decay_shape[c],
+                          pv->exponent_scale[c],
                           pv->weight_table[c],
-                          pv->weight_table_index_factor[c],
+                          pv->weight_table_scale[c],
                           pv->weight_table_diff2_max[c]);
     }
     hb_buffer_copy_props(buf, pv->frame[slot].buf);
@@ -657,8 +679,10 @@ static hb_buffer_t * nlmeans_filter_flush(hb_filter_private_t *pv)
                               pv->origin_tune[c],
                               pv->patch_size[c],
                               pv->range[c],
+                              pv->decay_shape[c],
+                              pv->exponent_scale[c],
                               pv->weight_table[c],
-                              pv->weight_table_index_factor[c],
+                              pv->weight_table_scale[c],
                               pv->weight_table_diff2_max[c]);
         }
         hb_buffer_copy_props(buf, frame->buf);

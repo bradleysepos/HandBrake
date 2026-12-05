@@ -661,8 +661,10 @@ static void FUNC(nlmeans_plane)(NLMeansFunctions *functions,
                                 double origin_tune,
                                 int n,
                                 int r,
+                          const int decay_shape,
+                          const double exponent_scale,
                           const float *weight_table,
-                          const float  weight_table_index_factor,
+                          const double weight_table_scale,
                           const uint64_t weight_table_diff2_max)
 {
     pixel *dst = in_dst;
@@ -747,10 +749,28 @@ static void FUNC(nlmeans_plane)(NLMeansFunctions *functions,
                         // Squared difference between patches
                         const integral_pixel diff2 = (integral_pixel)(integral_ptr2[n] - integral_ptr2[0] - integral_ptr1[n] + integral_ptr1[0]);
 
-                        // Sum pixel with weight
+                        // Compute weight for this patch difference
                         if (diff2 < weight_table_diff2_max)
                         {
-                            const int diff2_index = (int)(diff2 * weight_table_index_factor);
+                            double diff2_norm = (double)(diff2) * exponent_scale;
+                            double decay_exp = diff2_norm;
+                            switch (decay_shape)
+                            {
+                                case 4:
+                                    decay_exp = diff2_norm * diff2_norm * diff2_norm * diff2_norm;
+                                    break;
+                                case 3:
+                                    decay_exp = diff2_norm * diff2_norm * diff2_norm;
+                                    break;
+                                case 2:
+                                    decay_exp = diff2_norm * diff2_norm;
+                                    break;
+                                case 1:
+                                default:
+                                    decay_exp = diff2_norm;
+                                    break;
+                            }
+                            const int diff2_index = (int)(decay_exp * weight_table_scale);
 
                             if (diff2_index < NLMEANS_WEIGHT_TABLE_SIZE)
                             {
