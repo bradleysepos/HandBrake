@@ -370,7 +370,7 @@ static int nlmeans_init(hb_filter_object_t *filter,
         float *weight_table              = &pv->weight_table[c][0];
         float *weight_table_index_factor = &pv->weight_table_index_factor[c];
         uint64_t *weight_table_diff2_max = &pv->weight_table_diff2_max[c];
-        const float exponent_scale       = 1.0/pv->patch_size[c]/pv->patch_size[c] / (pv->strength[c] * pv->strength[c]);
+        const float exponent_scale       = 1.0 / (((double)(pv->patch_size[c] * (double)(pv->patch_size[c]))) * ((double)(pv->strength[c]) * (double)(pv->strength[c])));
         const float weight_table_min     = 0.0005;
         const float weight_table_scale   = NLMEANS_WEIGHT_TABLE_SIZE / (-log(weight_table_min));
         *(weight_table_index_factor)     = exponent_scale * weight_table_scale;
