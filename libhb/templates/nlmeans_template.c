@@ -661,8 +661,10 @@ static void FUNC(nlmeans_plane)(NLMeansFunctions *functions,
                                 double origin_tune,
                                 int n,
                                 int r,
+                          const double decay_shape,
+                          const double exponent_scale,
                           const float *weight_table,
-                          const float  weight_table_index_factor,
+                          const double weight_table_scale,
                           const uint64_t weight_table_diff2_max)
 {
     pixel *dst = in_dst;
@@ -682,6 +684,9 @@ static void FUNC(nlmeans_plane)(NLMeansFunctions *functions,
     const int integral_stride    = ((dst_w + n + 15) / 16 * 16) + 2 * 16;
     integral_pixel* const integral_mem = calloc(integral_stride * (dst_h + n + 1), sizeof(integral_pixel));
     integral_pixel* const integral     = integral_mem + integral_stride + 16;
+
+    // Decay shape multiple for jump table
+    const int decay_shape_4x_int = (int)(decay_shape * 4 + 0.5);
 
     // Iterate through available frames; temporal neighbors wrap around the buffer pool
     for (int f = 0; f < nframes; f++)
@@ -747,11 +752,39 @@ static void FUNC(nlmeans_plane)(NLMeansFunctions *functions,
                         // Squared difference between patches
                         const integral_pixel diff2 = (integral_pixel)(integral_ptr2[n] - integral_ptr2[0] - integral_ptr1[n] + integral_ptr1[0]);
 
-                        // Sum pixel with weight
+                        // Compute weight for this patch difference
                         if (diff2 < weight_table_diff2_max)
                         {
-                            const int diff2_index = (int)(diff2 * weight_table_index_factor);
+                            // Normalize the squared difference by the exponent scale
+                            double diff2_norm = (double)(diff2) * exponent_scale;
 
+                            // Compute the decay exponent based on the normalized squared difference
+                            // and the decay shape rounded to the nearest quarter-integer for performance
+                            // Reference implementation: decay_exp = exp2(decay_shape * log2(diff2_norm))
+                            double diff2_norm_sqrt = 1;
+                            if (decay_shape_4x_int % 4 != 0) {
+                                diff2_norm_sqrt = sqrt(diff2_norm);
+                            }
+                            double decay_exp = diff2_norm;
+                            switch (decay_shape_4x_int)
+                            {
+                                /* 4.00 */ case 16: decay_exp = diff2_norm * diff2_norm * diff2_norm * diff2_norm; break;
+                                /* 3.75 */ case 15: decay_exp = diff2_norm * diff2_norm * diff2_norm * sqrt(diff2_norm_sqrt) * diff2_norm_sqrt; break;
+                                /* 3.50 */ case 14: decay_exp = diff2_norm * diff2_norm * diff2_norm * diff2_norm_sqrt; break;
+                                /* 3.25 */ case 13: decay_exp = diff2_norm * diff2_norm * diff2_norm * sqrt(diff2_norm_sqrt); break;
+                                /* 3.00 */ case 12: decay_exp = diff2_norm * diff2_norm * diff2_norm; break;
+                                /* 2.75 */ case 11: decay_exp = diff2_norm * diff2_norm * sqrt(diff2_norm_sqrt) * diff2_norm_sqrt; break;
+                                /* 2.50 */ case 10: decay_exp = diff2_norm * diff2_norm * diff2_norm_sqrt; break;
+                                /* 2.25 */ case  9: decay_exp = diff2_norm * diff2_norm * sqrt(diff2_norm_sqrt); break;
+                                /* 2.00 */ case  8: decay_exp = diff2_norm * diff2_norm; break;
+                                /* 1.75 */ case  7: decay_exp = diff2_norm * sqrt(diff2_norm_sqrt) * diff2_norm_sqrt; break;
+                                /* 1.50 */ case  6: decay_exp = diff2_norm * diff2_norm_sqrt; break;
+                                /* 1.25 */ case  5: decay_exp = diff2_norm * sqrt(diff2_norm_sqrt); break;
+                                /* 1.00 */ case  4: default: break;
+                            }
+
+                            // Look up the weight corresponding to the decay exponent in the weight table
+                            const int diff2_index = (int)(decay_exp * weight_table_scale);
                             if (diff2_index < NLMEANS_WEIGHT_TABLE_SIZE)
                             {
                                 const float weight = weight_table[diff2_index];
