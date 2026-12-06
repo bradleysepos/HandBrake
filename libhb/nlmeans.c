@@ -391,7 +391,9 @@ static int nlmeans_init(hb_filter_object_t *filter,
         pv->strength[c] *= pv->depth > 8 ? 1 << (pv->depth - 8) : 1;
 
         // Precompute exponent scale for weight calculation
-        pv->exponent_scale[c] = 1.0 / (((double)(pv->patch_size[c] * (double)(pv->patch_size[c]))) * ((double)(pv->strength[c]) * (double)(pv->strength[c])));
+        const double strength2 = (double)(pv->strength[c]) * (double)(pv->strength[c]);
+        const double patch_size2 = (double)(pv->patch_size[c]) * (double)(pv->patch_size[c]);
+        pv->exponent_scale[c] = 1.0 / (patch_size2 * strength2);
 
         // Precompute weight table and scale
         float *weight_table = &pv->weight_table[c][0];
