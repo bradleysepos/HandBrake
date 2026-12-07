@@ -662,6 +662,7 @@ static void FUNC(nlmeans_plane)(NLMeansFunctions *functions,
                                 int n,
                                 int r,
                           const double decay_shape,
+                          const double decay_knee,
                           const double exponent_scale,
                           const float *weight_table,
                           const double weight_table_scale,
@@ -685,8 +686,10 @@ static void FUNC(nlmeans_plane)(NLMeansFunctions *functions,
     integral_pixel* const integral_mem = calloc(integral_stride * (dst_h + n + 1), sizeof(integral_pixel));
     integral_pixel* const integral     = integral_mem + integral_stride + 16;
 
-    // Decay shape multiple for jump table
+    // Decay shape multiple for jump table and decay knee factor
     const int decay_shape_4x_int = (int)(decay_shape * 4 + 0.5);
+    const double decay_shape_q = decay_shape_4x_int / 4.0;
+    const double decay_knee_factor = decay_knee != 1.0 ? exp2(decay_shape_q * log2(1.0 / decay_knee)) : 1.0;
 
     // Iterate through available frames; temporal neighbors wrap around the buffer pool
     for (int f = 0; f < nframes; f++)
@@ -782,6 +785,9 @@ static void FUNC(nlmeans_plane)(NLMeansFunctions *functions,
                                 /* 1.25 */ case  5: decay_exp = diff2_norm * sqrt(diff2_norm_sqrt); break;
                                 /* 1.00 */ case  4: default: break;
                             }
+
+                            // Apply knee to the decay exponent to tune the weight falloff transition point
+                            decay_exp *= decay_knee_factor;
 
                             // Look up the weight corresponding to the decay exponent in the weight table
                             const int diff2_index = (int)(decay_exp * weight_table_scale);

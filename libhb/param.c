@@ -509,7 +509,8 @@ static hb_dict_t * generate_nlmeans_settings(const char *preset,
     {
         double strength[2],
                origin_tune[2],
-               decay_shape[2];
+               decay_shape[2],
+               decay_knee[2];
         int    patch_size[2],
                range[2],
                frames[2],
@@ -523,6 +524,7 @@ static hb_dict_t * generate_nlmeans_settings(const char *preset,
             range[0]       = range[1]       = 3;
             frames[0]      = frames[1]      = 2;
             decay_shape[0] = decay_shape[1] = 1;
+            decay_knee[0]  = decay_knee[1]  = 1;
             prefilter[0]   = prefilter[1]   = 0;
             if (!strcasecmp(preset, "ultralight"))
             {
@@ -545,6 +547,7 @@ static hb_dict_t * generate_nlmeans_settings(const char *preset,
             range[0]       = range[1]       = 3;
             frames[0]      = frames[1]      = 2;
             decay_shape[0] = decay_shape[1] = 1;
+            decay_knee[0]  = decay_knee[1]  = 1;
             prefilter[0]   = prefilter[1]   = 0;
             if (!strcasecmp(preset, "ultralight"))
             {
@@ -570,6 +573,7 @@ static hb_dict_t * generate_nlmeans_settings(const char *preset,
             range[0]       = range[1]       = 3;
             frames[0]      = frames[1]      = 2;
             decay_shape[0] = decay_shape[1] = 1;
+            decay_knee[0]  = decay_knee[1]  = 1;
             prefilter[0]   = prefilter[1]   = 0;
             if (!strcasecmp(preset, "ultralight"))
             {
@@ -595,6 +599,7 @@ static hb_dict_t * generate_nlmeans_settings(const char *preset,
             range[0]       = 3;   range[1]       = 5;
             frames[0]      = 2;   frames[1]      = 1;
             decay_shape[0] = 1;   decay_shape[1] = 1;
+            decay_knee[0]  = 1;   decay_knee[1]  = 1;
             prefilter[0]   = 0;   prefilter[1]   = 0;
             if (!strcasecmp(preset, "ultralight"))
             {
@@ -620,6 +625,7 @@ static hb_dict_t * generate_nlmeans_settings(const char *preset,
             range[0]       = range[1]       = 7;
             frames[0]      = frames[1]      = 4;
             decay_shape[0] = decay_shape[1] = 1;
+            decay_knee[0]  = decay_knee[1]  = 1;
             prefilter[0]   = prefilter[1]   = 0;
             if (!strcasecmp(preset, "ultralight"))
             {
@@ -644,6 +650,7 @@ static hb_dict_t * generate_nlmeans_settings(const char *preset,
             range[0]       = 5;   range[1]       = 5;
             frames[0]      = 2;   frames[1]      = 2;
             decay_shape[0] = 1;   decay_shape[1] = 1;
+            decay_knee[0]  = 1;   decay_knee[1]  = 1;
             prefilter[0]   = 0;   prefilter[1]   = 0;
             if (!strcasecmp(preset, "ultralight"))
             {
@@ -671,6 +678,7 @@ static hb_dict_t * generate_nlmeans_settings(const char *preset,
             range[0]       = 5;    range[1]       = 9;
             frames[0]      = 2;    frames[1]      = 4;
             decay_shape[0] = 1;    decay_shape[1] = 1;
+            decay_knee[0]  = 1;    decay_knee[1]  = 1;
             prefilter[0]   = 0;    prefilter[1]   = 0;
             if (!strcasecmp(preset, "ultralight"))
             {
@@ -702,6 +710,7 @@ static hb_dict_t * generate_nlmeans_settings(const char *preset,
         hb_dict_set(settings, "y-range",      hb_value_int(range[0]));
         hb_dict_set(settings, "y-frame-count", hb_value_int(frames[0]));
         hb_dict_set(settings, "y-decay-shape", hb_value_double(decay_shape[0]));
+        hb_dict_set(settings, "y-decay-knee", hb_value_double(decay_knee[0]));
         hb_dict_set(settings, "y-prefilter",  hb_value_int(prefilter[0]));
 
         hb_dict_set(settings, "cb-strength",   hb_value_double(strength[1]));
@@ -710,6 +719,7 @@ static hb_dict_t * generate_nlmeans_settings(const char *preset,
         hb_dict_set(settings, "cb-range",      hb_value_int(range[1]));
         hb_dict_set(settings, "cb-frame-count", hb_value_int(frames[1]));
         hb_dict_set(settings, "cb-decay-shape", hb_value_double(decay_shape[1]));
+        hb_dict_set(settings, "cb-decay-knee", hb_value_double(decay_knee[1]));
         hb_dict_set(settings, "cb-prefilter",  hb_value_int(prefilter[1]));
     }
     else
