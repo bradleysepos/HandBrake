@@ -126,7 +126,7 @@ static void demux_dvd_ps( hb_buffer_t * buf, hb_buffer_list_t * list_es,
             check_mpeg_scr( state, scr, 700 );
         }
 
-        pos += 9;                    /* pack_header */
+        pos += 9;                    /* SCR/program_mux_rate */
         pos += 1 + ( d[pos] & 0x7 ); /* stuffing bytes */
 
         /* system_header */
