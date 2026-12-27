@@ -76,10 +76,11 @@ static void demux_dvd_ps( hb_buffer_t * buf, hb_buffer_list_t * list_es,
                           hb_psdemux_t* state )
 {
     hb_buffer_t * buf_es;
-    int           pos = 0;
 
     while ( buf )
     {
+        int pos = 0;
+
         save_chap( state, buf );
 
 #define d (buf->data)
