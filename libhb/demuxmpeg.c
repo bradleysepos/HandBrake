@@ -285,6 +285,13 @@ static void demux_dvd_ps( hb_buffer_t * buf, hb_buffer_list_t * list_es,
 
             /* Here we hit we ES payload */
             buf_es = hb_buffer_init( pes_packet_end - pos );
+            if ( buf_es == NULL )
+            {
+                // Allocation failure logged elsewhere; simply drop the
+                // PES packet since we cannot propagate failure from here
+                pos = pes_packet_end;
+                continue;
+            }
 
             buf_es->s.id           = id;
             buf_es->s.start        = pts;
