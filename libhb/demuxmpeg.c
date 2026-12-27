@@ -148,7 +148,7 @@ static void demux_dvd_ps( hb_buffer_t * buf, hb_buffer_list_t * list_es,
         }
 
         /* pes */
-        while( pos + 6 < buf->size &&
+        while( pos + 4 <= buf->size &&
                d[pos] == 0 && d[pos+1] == 0 && d[pos+2] == 0x1 )
         {
             int      id;
@@ -166,7 +166,14 @@ static void demux_dvd_ps( hb_buffer_t * buf, hb_buffer_list_t * list_es,
             /* pack_header */
             if( id == 0xBA)
             {
-                pos += 10 + (d[pos+9] & 7);
+                if (pos + 10 > buf->size)
+                {
+                    hb_log( "demux_dvd_ps: truncated pack header" );
+                    pos = buf->size;
+                    continue;
+                }
+                pos += 9;                  /* SCR/program_mux_rate */
+                pos += 1 + (d[pos+9] & 7); /* stuffing bytes */
                 if (pos > buf->size) pos = buf->size;
                 continue;
             }
@@ -176,12 +183,24 @@ static void demux_dvd_ps( hb_buffer_t * buf, hb_buffer_list_t * list_es,
             {
                 int header_length;
 
+                if (pos + 2 > buf->size)
+                {
+                    hb_log( "demux_dvd_ps: truncated system header" );
+                    pos = buf->size;
+                    continue;
+                }
                 header_length  = ( d[pos] << 8 ) + d[pos+1];
                 pos           += 2 + header_length;
                 if (pos > buf->size) pos = buf->size;
                 continue;
             }
 
+            if( pos + 2 > buf->size )
+            {
+                hb_log( "demux_dvd_ps: truncated pes packet length" );
+                pos = buf->size;
+                continue;
+            }
             pes_packet_length  = ( d[pos] << 8 ) + d[pos+1];
             pos               += 2;               /* pes_packet_length */
             pes_packet_end     = pos + pes_packet_length;
@@ -194,6 +213,12 @@ static void demux_dvd_ps( hb_buffer_t * buf, hb_buffer_list_t * list_es,
                 continue;
             }
 
+            if( pos + 3 > buf->size )
+            {
+                hb_log( "demux_dvd_ps: truncated pes header" );
+                pos = buf->size;
+                continue;
+            }
             has_pts            = d[pos+1] >> 6;
             pos               += 2;               /* Required headers */
 
