@@ -84,12 +84,27 @@ static void demux_dvd_ps( hb_buffer_t * buf, hb_buffer_list_t * list_es,
         save_chap( state, buf );
 
 #define d (buf->data)
-        /* pack_header */
-        if( d[pos] != 0 || d[pos+1] != 0 ||
-            d[pos+2] != 0x1 || d[pos+3] != 0xBA )
+        /*
+         * pack_header is 14 bytes:
+         * - 4-byte start code
+         * - 9-byte SCR/program_mux_rate fields
+         * - 1-byte stuffing length
+         */
+        if ( buf->size < 4 ||
+             !( buf->size >= 14 &&
+                ( d[pos] == 0 && d[pos+1] == 0 &&
+                  d[pos+2] == 0x1 && d[pos+3] == 0xBA ) ) )
         {
-            hb_log( "demux_dvd_ps: not a PS packet (%02x%02x%02x%02x)",
-                    d[pos], d[pos+1], d[pos+2], d[pos+3] );
+            /* need at least 4 bytes to read and log the invalid start code */
+            if ( buf->size >= 4 )
+            {
+                hb_log( "demux_dvd_ps: not a PS packet (%02x%02x%02x%02x)",
+                        d[pos], d[pos+1], d[pos+2], d[pos+3] );
+            }
+            else
+            {
+                hb_log( "demux_dvd_ps: not a PS packet, too small" );
+            }
             hb_buffer_t *tmp = buf->next;
             buf->next = NULL;
             hb_buffer_close( &buf );
