@@ -232,6 +232,13 @@ static void demux_dvd_ps( hb_buffer_t * buf, hb_buffer_list_t * list_es,
             pes_header_end          = pos + pes_header_d_length;
             if( pes_header_end > buf->size ) pes_header_end = buf->size;
 
+            // PTS+DTS needs 10 bytes, PTS only needs 5 bytes
+            if( has_pts && pos + (( has_pts & 1 ) ? 10 : 5) > buf->size )
+            {
+                // Not enough room for the advertised timestamps, drop them
+                has_pts = 0;
+            }
+
             if( has_pts )
             {
                 pts = ( (uint64_t)(d[pos] & 0xe ) << 29 ) +
