@@ -128,6 +128,7 @@ static void demux_dvd_ps( hb_buffer_t * buf, hb_buffer_list_t * list_es,
 
         pos += 9;                    /* SCR/program_mux_rate */
         pos += 1 + ( d[pos] & 0x7 ); /* stuffing bytes */
+        if( pos > buf->size ) pos = buf->size;
 
         /* system_header */
         if( d[pos] == 0 && d[pos+1] == 0 &&
@@ -138,6 +139,7 @@ static void demux_dvd_ps( hb_buffer_t * buf, hb_buffer_list_t * list_es,
             pos           += 4; /* system_header_start_code */
             header_length  = ( d[pos] << 8 ) + d[pos+1];
             pos           += 2 + header_length;
+            if( pos > buf->size ) pos = buf->size;
         }
 
         /* pes */
@@ -160,6 +162,7 @@ static void demux_dvd_ps( hb_buffer_t * buf, hb_buffer_list_t * list_es,
             if( id == 0xBA)
             {
                 pos += 10 + (d[pos+9] & 7);
+                if (pos > buf->size) pos = buf->size;
                 continue;
             }
 
@@ -170,6 +173,7 @@ static void demux_dvd_ps( hb_buffer_t * buf, hb_buffer_list_t * list_es,
 
                 header_length  = ( d[pos] << 8 ) + d[pos+1];
                 pos           += 2 + header_length;
+                if (pos > buf->size) pos = buf->size;
                 continue;
             }
 
