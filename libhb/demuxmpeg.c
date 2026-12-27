@@ -130,8 +130,13 @@ static void demux_dvd_ps( hb_buffer_t * buf, hb_buffer_list_t * list_es,
         pos += 1 + ( d[pos] & 0x7 ); /* stuffing bytes */
         if( pos > buf->size ) pos = buf->size;
 
-        /* system_header */
-        if( d[pos] == 0 && d[pos+1] == 0 &&
+        /*
+         * system_header is 6 bytes:
+         * - 4-byte start code
+         * - 2-byte header length
+         */
+        if( pos + 6 <= buf->size &&
+            d[pos] == 0 && d[pos+1] == 0 &&
             d[pos+2] == 0x1 && d[pos+3] == 0xBB )
         {
             int header_length;
