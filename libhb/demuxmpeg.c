@@ -204,6 +204,11 @@ static void demux_dvd_ps( hb_buffer_t * buf, hb_buffer_list_t * list_es,
             pes_packet_length  = ( d[pos] << 8 ) + d[pos+1];
             pos               += 2;               /* pes_packet_length */
             pes_packet_end     = pos + pes_packet_length;
+            if( pes_packet_end > buf->size ||
+                pes_packet_length == 0 /* valid for id 0xBD */ )
+            {
+                pes_packet_end = buf->size;
+            }
 
             if( id != 0xE0 && id != 0xBD &&
                 ( id & 0xC0 ) != 0xC0  )
@@ -225,6 +230,7 @@ static void demux_dvd_ps( hb_buffer_t * buf, hb_buffer_list_t * list_es,
             pes_header_d_length  = d[pos];
             pos                    += 1;
             pes_header_end          = pos + pes_header_d_length;
+            if( pes_header_end > buf->size ) pes_header_end = buf->size;
 
             if( has_pts )
             {
