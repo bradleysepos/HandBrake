@@ -262,7 +262,7 @@ static void demux_dvd_ps( hb_buffer_t * buf, hb_buffer_list_t * list_es,
 
             pos = pes_header_end;
 
-            if( id == 0xBD )
+            if( id == 0xBD && pos < buf->size )
             {
                 id |= ( d[pos] << 8 );
                 if( ( id & 0xF0FF ) == 0x80BD ) /* A52 */
