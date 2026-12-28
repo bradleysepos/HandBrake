@@ -12,9 +12,15 @@
 
 struct hb_blend_private_s
 {
+    int depth;
+
+    // Chroma subsampling of the destination (in_pix_fmt)
     int hshift;
     int wshift;
-    int depth;
+
+    // Chroma subsampling of the overlay (overlay_pix_fmt)
+    int overlay_hshift;
+    int overlay_wshift;
 
     unsigned chroma_coeffs[2][4];
 
@@ -481,27 +487,54 @@ static void blend8on8(const hb_blend_private_t *pv, hb_buffer_t *dst, const hb_b
         wshift = 1;
     }
 
-    for (int yy = y0 >> hshift; yy < hh >> hshift; yy++)
-    {
-        u_in = src->plane[1].data + yy * src->plane[1].stride;
-        u_out = dst->plane[1].data + (yy + (top >> hshift)) * dst->plane[1].stride;
-        v_in = src->plane[2].data + yy * src->plane[2].stride;
-        v_out = dst->plane[2].data + (yy + (top >> hshift)) * dst->plane[2].stride;
-        a_in = src->plane[3].data + (yy << hshift) * src->plane[3].stride;
+    // Coordinates of the first and last chroma samples affected by the overlay,
+    // clamped to non-negative values
+    const int x0c = ((left + x0) >> wshift);
+    const int y0c = ((top  + y0) >> hshift);
+    const int x1c = ((left + ww - 1) >> wshift);
+    const int y1c = ((top  + hh - 1) >> hshift);
 
-        for (int xx = x0 >> wshift; xx < ww >> wshift; xx++)
+    for (int cy = y0c; cy <= y1c; cy++)
+    {
+        // Source luma rows corresponding to the top edge of this chroma sample pair
+        const int y  = (cy << hshift) - top;
+        const int oy = y - y0;
+
+        // Skip chroma sample rows that do not overlap the bitmap
+        if (oy < 0 || oy >= hh)
         {
-            alpha = a_in[xx << wshift];
+            continue;
+        }
+
+        u_in = src->plane[1].data + (y >> pv->overlay_hshift) * src->plane[1].stride;
+        u_out = dst->plane[1].data + cy * dst->plane[1].stride;
+        v_in = src->plane[2].data + (y >> pv->overlay_hshift) * src->plane[2].stride;
+        v_out = dst->plane[2].data + cy * dst->plane[2].stride;
+        a_in = src->plane[3].data + y * src->plane[3].stride;
+
+        for (int cx = x0c; cx <= x1c; cx++)
+        {
+            // Source luma column corresponding to the left edge of this chroma sample
+            const int x  = (cx << wshift) - left;
+            const int ox = x - x0;
+
+            // Skip chroma sample columns that do not overlap the bitmap
+            if (ox < 0 || ox >= ww)
+            {
+                continue;
+            }
+
+            alpha = a_in[x] << shift;
 
             // Blend U and alpha
-            u_out[(left >> wshift) + xx] =
-                ((uint16_t)u_out[(left >> wshift) + xx] * (255 - alpha) +
-                 (uint16_t)u_in[xx] * alpha) / 255;
+            u_out[cx] =
+                ((uint16_t)u_out[cx] * (255 - alpha) +
+                 (uint16_t)u_in[x >> pv->overlay_wshift] * alpha) / 255;
 
             // Blend V and alpha
-            v_out[(left >> wshift) + xx] =
-                ((uint16_t)v_out[(left >> wshift) + xx] * (255 - alpha) +
-                 (uint16_t)v_in[xx] * alpha) / 255;
+            v_out[cx] =
+                ((uint16_t)v_out[cx] * (255 - alpha) +
+                 (uint16_t)v_in[x >> pv->overlay_wshift] * alpha) / 255;
         }
     }
 }
@@ -569,27 +602,54 @@ static void blend8on1x(const hb_blend_private_t *pv, hb_buffer_t *dst, const hb_
         wshift = 1;
     }
 
-    for (int yy = y0 >> hshift; yy < hh >> hshift; yy++)
-    {
-        u_in = src->plane[1].data + yy * src->plane[1].stride;
-        u_out = (uint16_t*)(dst->plane[1].data + (yy + (top >> hshift)) * dst->plane[1].stride);
-        v_in = src->plane[2].data + yy * src->plane[2].stride;
-        v_out = (uint16_t*)(dst->plane[2].data + (yy + (top >> hshift)) * dst->plane[2].stride);
-        a_in = src->plane[3].data + (yy << hshift) * src->plane[3].stride;
+    // Coordinates of the first and last chroma samples affected by the overlay,
+    // clamped to non-negative values
+    const int x0c = ((left + x0) >> wshift);
+    const int y0c = ((top  + y0) >> hshift);
+    const int x1c = ((left + ww - 1) >> wshift);
+    const int y1c = ((top  + hh - 1) >> hshift);
 
-        for (int xx = x0 >> wshift; xx < ww >> wshift; xx++)
+    for (int cy = y0c; cy <= y1c; cy++)
+    {
+        // Source luma rows corresponding to the top edge of this chroma sample pair
+        const int y  = (cy << hshift) - top;
+        const int oy = y - y0;
+
+        // Skip chroma sample rows that do not overlap the bitmap
+        if (oy < 0 || oy >= hh)
         {
-            alpha = a_in[xx << wshift] << shift;
+            continue;
+        }
+
+        u_in = src->plane[1].data + (y >> pv->overlay_hshift) * src->plane[1].stride;
+        u_out = (uint16_t*)(dst->plane[1].data + cy * dst->plane[1].stride);
+        v_in = src->plane[2].data + (y >> pv->overlay_hshift) * src->plane[2].stride;
+        v_out = (uint16_t*)(dst->plane[2].data + cy * dst->plane[2].stride);
+        a_in = src->plane[3].data + y * src->plane[3].stride;
+
+        for (int cx = x0c; cx <= x1c; cx++)
+        {
+            // Source luma column corresponding to the left edge of this chroma sample
+            const int x  = (cx << wshift) - left;
+            const int ox = x - x0;
+
+            // Skip chroma sample columns that do not overlap the bitmap
+            if (ox < 0 || ox >= ww)
+            {
+                continue;
+            }
+
+            alpha = a_in[x] << shift;
 
             // Blend U and alpha
-            u_out[(left >> wshift) + xx] =
-                ((uint32_t)u_out[(left >> wshift) + xx] * (max - alpha) +
-                 ((uint32_t)u_in[xx] << shift) * alpha) / max;
+            u_out[cx] =
+                ((uint32_t)u_out[cx] * (max - alpha) +
+                 ((uint32_t)u_in[x >> pv->overlay_wshift] << shift) * alpha) / max;
 
             // Blend V and alpha
-            v_out[(left >> wshift) + xx] =
-                ((uint32_t)v_out[(left >> wshift) + xx] * (max - alpha) +
-                 ((uint32_t)v_in[xx] << shift) * alpha) / max;
+            v_out[cx] =
+                ((uint32_t)v_out[cx] * (max - alpha) +
+                 ((uint32_t)v_in[x >> pv->overlay_wshift] << shift) * alpha) / max;
         }
     }
 }
@@ -649,27 +709,54 @@ static void blend8onbi8(const hb_blend_private_t *pv, hb_buffer_t *dst, const hb
         wshift = 1;
     }
 
-    for (int yy = y0 >> hshift; yy < hh >> hshift; yy++)
-    {
-        u_in = src->plane[1].data + yy * src->plane[1].stride;
-        u_out = dst->plane[1].data + (yy + (top >> hshift)) * dst->plane[1].stride;
-        v_in = src->plane[2].data + yy * src->plane[2].stride;
-        v_out = dst->plane[1].data + (yy + (top >> hshift)) * dst->plane[1].stride;
-        a_in = src->plane[3].data + (yy << hshift) * src->plane[3].stride;
+    // Coordinates of the first and last chroma samples affected by the overlay,
+    // clamped to non-negative values
+    const int x0c = ((left + x0) >> wshift);
+    const int y0c = ((top  + y0) >> hshift);
+    const int x1c = ((left + ww - 1) >> wshift);
+    const int y1c = ((top  + hh - 1) >> hshift);
 
-        for (int xx = x0 >> wshift; xx < ww >> wshift; xx++)
+    for (int cy = y0c; cy <= y1c; cy++)
+    {
+        // Source luma rows corresponding to the top edge of this chroma sample pair
+        const int y  = (cy << hshift) - top;
+        const int oy = y - y0;
+
+        // Skip chroma sample rows that do not overlap the bitmap
+        if (oy < 0 || oy >= hh)
         {
-            alpha = a_in[xx << wshift];
+            continue;
+        }
+
+        u_in = src->plane[1].data + (y >> pv->overlay_hshift) * src->plane[1].stride;
+        u_out = dst->plane[1].data + cy * dst->plane[1].stride;
+        v_in = src->plane[2].data + (y >> pv->overlay_hshift) * src->plane[2].stride;
+        v_out = u_out;
+        a_in = src->plane[3].data + y * src->plane[3].stride;
+
+        for (int cx = x0c; cx <= x1c; cx++)
+        {
+            // Source luma column corresponding to the left edge of this chroma sample
+            const int x  = (cx << wshift) - left;
+            const int ox = x - x0;
+
+            // Skip chroma sample columns that do not overlap the bitmap
+            if (ox < 0 || ox >= ww)
+            {
+                continue;
+            }
+
+            alpha = a_in[x] << shift;
 
             // Blend U and alpha
-            u_out[((left >> wshift) + xx) * 2] =
-                ((uint16_t)u_out[((left >> wshift) + xx) * 2] * (255 - alpha) +
-                 (uint16_t)u_in[xx] * alpha) / 255;
+            u_out[cx * 2] =
+                ((uint16_t)u_out[cx * 2] * (255 - alpha) +
+                 (uint16_t)u_in[x >> pv->overlay_wshift] * alpha) / 255;
 
             // Blend V and alpha
-            v_out[((left >> wshift) + xx) * 2 +1] =
-                ((uint16_t)v_out[((left >> wshift) + xx) * 2 + 1] * (255 - alpha) +
-                 (uint16_t)v_in[xx] * alpha) / 255;
+            v_out[cx * 2 + 1] =
+                ((uint16_t)v_out[cx * 2 + 1] * (255 - alpha) +
+                 (uint16_t)v_in[x >> pv->overlay_wshift] * alpha) / 255;
         }
     }
 }
@@ -737,27 +824,54 @@ static void blend8onbi1x(const hb_blend_private_t *pv, hb_buffer_t *dst, const h
         wshift = 1;
     }
 
-    for (int yy = y0 >> hshift; yy < hh >> hshift; yy++)
+    // Coordinates of the first and last chroma samples affected by the overlay,
+    // clamped to non-negative values
+    const int x0c = ((left + x0) >> wshift);
+    const int y0c = ((top  + y0) >> hshift);
+    const int x1c = ((left + ww - 1) >> wshift);
+    const int y1c = ((top  + hh - 1) >> hshift);
+
+    for (int cy = y0c; cy <= y1c; cy++)
     {
-        u_in = src->plane[1].data + yy * src->plane[1].stride;
-        u_out = (uint16_t *)(dst->plane[1].data + (yy + (top >> hshift)) * dst->plane[1].stride);
-        v_in = src->plane[2].data + yy * src->plane[2].stride;
-        v_out = (uint16_t *)(dst->plane[1].data + (yy + (top >> hshift)) * dst->plane[1].stride);
-        a_in = src->plane[3].data + (yy << hshift) * src->plane[3].stride;
+        // Source luma rows corresponding to the top edge of this chroma sample pair
+        const int y  = (cy << hshift) - top;
+        const int oy = y - y0;
 
-        for (int xx = x0 >> wshift; xx < ww >> wshift; xx++)
+        // Skip chroma sample rows that do not overlap the bitmap
+        if (oy < 0 || oy >= hh)
         {
-            alpha = a_in[xx << wshift] << shift;
+            continue;
+        }
 
-            // Blend average U and alpha
-            u_out[((left >> wshift) + xx) * 2] =
-                ((uint32_t)u_out[((left >> wshift) + xx) * 2] * (max - alpha) +
-                 ((uint32_t)av_bswap16(u_in[xx])) * alpha) / max;
+        u_in = src->plane[1].data + (y >> pv->overlay_hshift) * src->plane[1].stride;
+        u_out = (uint16_t *)(dst->plane[1].data + cy * dst->plane[1].stride);
+        v_in = src->plane[2].data + (y >> pv->overlay_hshift) * src->plane[2].stride;
+        v_out = u_out;
+        a_in = src->plane[3].data + y * src->plane[3].stride;
+
+        for (int cx = x0c; cx <= x1c; cx++)
+        {
+            // Source luma column corresponding to the left edge of this chroma sample
+            const int x  = (cx << wshift) - left;
+            const int ox = x - x0;
+
+            // Skip chroma sample columns that do not overlap the bitmap
+            if (ox < 0 || ox >= ww)
+            {
+                continue;
+            }
+
+            alpha = a_in[x] << shift;
+
+            // Blend U and alpha
+            u_out[cx * 2] =
+                ((uint32_t)u_out[cx * 2] * (max - alpha) +
+                 ((uint32_t)av_bswap16(u_in[x >> pv->overlay_wshift])) * alpha) / max;
 
             // Blend V and alpha
-            v_out[((left >> wshift) + xx) * 2 + 1] =
-                ((uint32_t)v_out[((left >> wshift) + xx) * 2 + 1] * (max - alpha) +
-                 ((uint32_t)av_bswap16(v_in[xx])) * alpha) / max;
+            v_out[cx * 2 + 1] =
+                ((uint32_t)v_out[cx * 2 + 1] * (max - alpha) +
+                 ((uint32_t)av_bswap16(v_in[x >> pv->overlay_wshift])) * alpha) / max;
         }
     }
 }
@@ -784,6 +898,8 @@ static int hb_blend_init(hb_blend_object_t *object,
     pv->depth  = in_desc->comp[0].depth;
     pv->wshift = in_desc->log2_chroma_w;
     pv->hshift = in_desc->log2_chroma_h;
+    pv->overlay_wshift = overlay_desc->log2_chroma_w;
+    pv->overlay_hshift = overlay_desc->log2_chroma_h;
 
     hb_compute_chroma_smoothing_coefficient(pv->chroma_coeffs,
                                             in_pix_fmt,
