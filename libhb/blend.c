@@ -70,8 +70,9 @@ static void blend_subsample_8on1x(const hb_blend_private_t *pv, hb_buffer_t *dst
         y0c = 0;
     }
 
-    width  = (src->f.width  - x0 <= dst->f.width - left) ? src->f.width  : (dst->f.width - left + x0);
-    height = (src->f.height - y0 <= dst->f.height - top) ? src->f.height : (dst->f.height - top + y0);
+    // Clip the overlay to the destination
+    width  = (src->f.width  <= dst->f.width  - left) ? src->f.width  : (dst->f.width  - left);
+    height = (src->f.height <= dst->f.height - top)  ? src->f.height : (dst->f.height - top);
 
     // This is setting the pointer outside of the array range if y0c < y0
     oy = y0c - y0;
@@ -164,8 +165,9 @@ static void blend_subsample_8onbi1x(const hb_blend_private_t *pv, hb_buffer_t *d
         y0c = 0;
     }
 
-    width  = (src->f.width  - x0 <= dst->f.width - left) ? src->f.width  : (dst->f.width - left + x0);
-    height = (src->f.height - y0 <= dst->f.height - top) ? src->f.height : (dst->f.height - top + y0);
+    // Clip the overlay to the destination
+    width  = (src->f.width  <= dst->f.width  - left) ? src->f.width  : (dst->f.width  - left);
+    height = (src->f.height <= dst->f.height - top)  ? src->f.height : (dst->f.height - top);
 
     // This is setting the pointer outside of the array range if y0c < y0
     oy = y0c - y0;
@@ -259,8 +261,9 @@ static void blend_subsample_8on8(const hb_blend_private_t *pv, hb_buffer_t *dst,
         y0c = 0;
     }
 
-    width  = (src->f.width  - x0 <= dst->f.width - left) ? src->f.width  : (dst->f.width - left + x0);
-    height = (src->f.height - y0 <= dst->f.height - top) ? src->f.height : (dst->f.height - top + y0);
+    // Clip the overlay to the destination
+    width  = (src->f.width  <= dst->f.width  - left) ? src->f.width  : (dst->f.width  - left);
+    height = (src->f.height <= dst->f.height - top)  ? src->f.height : (dst->f.height - top);
 
     // This is setting the pointer outside of the array range if y0c < y0
     oy = y0c - y0;
@@ -353,8 +356,9 @@ static void blend_subsample_8onbi8(const hb_blend_private_t *pv, hb_buffer_t *ds
         y0c = 0;
     }
 
-    width  = (src->f.width  - x0 <= dst->f.width - left) ? src->f.width  : (dst->f.width - left + x0);
-    height = (src->f.height - y0 <= dst->f.height - top) ? src->f.height : (dst->f.height - top + y0);
+    // Clip the overlay to the destination
+    width  = (src->f.width  <= dst->f.width  - left) ? src->f.width  : (dst->f.width  - left);
+    height = (src->f.height <= dst->f.height - top)  ? src->f.height : (dst->f.height - top);
 
     // This is setting the pointer outside of the array range if y0c < y0
     oy = y0c - y0;
@@ -444,16 +448,10 @@ static void blend8on8(const hb_blend_private_t *pv, hb_buffer_t *dst, const hb_b
         y0 = -top;
     }
 
-    ww = src->f.width;
-    if (src->f.width - x0 > dst->f.width - left)
-    {
-        ww = dst->f.width - left + x0;
-    }
-    hh = src->f.height;
-    if (src->f.height - y0 > dst->f.height - top)
-    {
-        hh = dst->f.height - top + y0;
-    }
+    // Clip the overlay to the destination
+    ww = (src->f.width  <= dst->f.width  - left) ? src->f.width  : (dst->f.width  - left);
+    hh = (src->f.height <= dst->f.height - top)  ? src->f.height : (dst->f.height - top);
+
     // Blend luma
     for (int yy = y0; yy < hh; yy++)
     {
@@ -537,16 +535,9 @@ static void blend8on1x(const hb_blend_private_t *pv, hb_buffer_t *dst, const hb_
         y0 = -top;
     }
 
-    ww = src->f.width;
-    if (src->f.width - x0 > dst->f.width - left)
-    {
-        ww = dst->f.width - left + x0;
-    }
-    hh = src->f.height;
-    if (src->f.height - y0 > dst->f.height - top)
-    {
-        hh = dst->f.height - top + y0;
-    }
+    // Clip the overlay to the destination
+    ww = (src->f.width  <= dst->f.width  - left) ? src->f.width  : (dst->f.width  - left);
+    hh = (src->f.height <= dst->f.height - top)  ? src->f.height : (dst->f.height - top);
 
     max = (256 << shift) -1;
 
@@ -625,16 +616,9 @@ static void blend8onbi8(const hb_blend_private_t *pv, hb_buffer_t *dst, const hb
         y0 = -top;
     }
 
-    ww = src->f.width;
-    if (src->f.width - x0 > dst->f.width - left)
-    {
-        ww = dst->f.width - left + x0;
-    }
-    hh = src->f.height;
-    if (src->f.height - y0 > dst->f.height - top)
-    {
-        hh = dst->f.height - top + y0;
-    }
+    // Clip the overlay to the destination
+    ww = (src->f.width  <= dst->f.width  - left) ? src->f.width  : (dst->f.width  - left);
+    hh = (src->f.height <= dst->f.height - top)  ? src->f.height : (dst->f.height - top);
 
     // Blend luma
     for (int yy = y0; yy < hh; yy++)
@@ -719,16 +703,9 @@ static void blend8onbi1x(const hb_blend_private_t *pv, hb_buffer_t *dst, const h
         y0 = -top;
     }
 
-    ww = src->f.width;
-    if (src->f.width - x0 > dst->f.width - left)
-    {
-        ww = dst->f.width - left + x0;
-    }
-    hh = src->f.height;
-    if (src->f.height - y0 > dst->f.height - top)
-    {
-        hh = dst->f.height - top + y0;
-    }
+    // Clip the overlay to the destination
+    ww = (src->f.width  <= dst->f.width  - left) ? src->f.width  : (dst->f.width  - left);
+    hh = (src->f.height <= dst->f.height - top)  ? src->f.height : (dst->f.height - top);
 
     max = (256 << shift) -1;
 
