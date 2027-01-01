@@ -556,13 +556,21 @@ int decavsubWork( hb_decavsub_context_t * ctx,
                 {
                     int size = strlen(subtitle.rects[ii]->ass) + 1;
                     out = hb_buffer_init(size);
+                    if (out == NULL)
+                    {
+                        avsubtitle_free(&subtitle);
+                        goto done;
+                    }
                     strcpy((char*)out->data, subtitle.rects[ii]->ass);
                 }
             }
             else
             {
                 out = hb_buffer_init(0);
-                out->s.flags = HB_BUF_FLAG_EOS;
+                if (out != NULL)
+                {
+                    out->s.flags = HB_BUF_FLAG_EOS;
+                }
             }
             hb_buffer_list_close(&ctx->list_pass);
         }
@@ -598,6 +606,11 @@ int decavsubWork( hb_decavsub_context_t * ctx,
                 }
 
                 out = hb_buffer_init( size );
+                if (out == NULL)
+                {
+                    avsubtitle_free(&subtitle);
+                    goto done;
+                }
                 out->s.duration = (int64_t)AV_NOPTS_VALUE;
                 data = out->data;
                 b = hb_buffer_list_head(&ctx->list_pass);
@@ -609,7 +622,7 @@ int decavsubWork( hb_decavsub_context_t * ctx,
                 }
                 hb_buffer_list_close(&ctx->list_pass);
             }
-            if (clear_sub)
+            if (clear_sub && out != NULL)
             {
                 out->s.flags = HB_BUF_FLAG_EOS;
             }
@@ -642,6 +655,11 @@ int decavsubWork( hb_decavsub_context_t * ctx,
                 }
 
                 out = hb_frame_buffer_init(AV_PIX_FMT_YUVA444P, x1 - x0, y1 - y0);
+                if (out == NULL)
+                {
+                    avsubtitle_free(&subtitle);
+                    goto done;
+                }
                 memset(out->plane[3].data, 0, out->plane[3].stride*out->plane[3].height);
 
                 out->f.x             = x0;
@@ -701,6 +719,11 @@ int decavsubWork( hb_decavsub_context_t * ctx,
             else
             {
                 out = hb_buffer_init( 0 );
+                if (out == NULL)
+                {
+                    avsubtitle_free(&subtitle);
+                    goto done;
+                }
 
                 out->s.flags  = HB_BUF_FLAG_EOS;
                 out->f.x      = 0;
@@ -709,6 +732,11 @@ int decavsubWork( hb_decavsub_context_t * ctx,
                 out->f.height = 0;
                 duration      = 0;
             }
+        }
+        if (out == NULL)
+        {
+            avsubtitle_free(&subtitle);
+            goto done;
         }
         out->s.id           = in_s.id;
         out->s.scr_sequence = in_s.scr_sequence;
