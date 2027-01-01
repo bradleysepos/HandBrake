@@ -12,6 +12,8 @@
 #include "handbrake/decavsub.h"
 #include "handbrake/extradata.h"
 
+#include <limits.h>
+
 struct hb_decavsub_context_s
 {
     AVCodecContext * context;
@@ -617,16 +619,18 @@ int decavsubWork( hb_decavsub_context_t * ctx,
             // PICTURESUB && RENDERSUB
             if (!clear_sub)
             {
-                unsigned ii, x0, y0, x1, y1;
+                unsigned ii;
+                int x0 = INT_MAX;
+                int y0 = INT_MAX;
+                int x1 = INT_MIN;
+                int y1 = INT_MIN;
 
-                x0 = subtitle.rects[0]->x;
-                y0 = subtitle.rects[0]->y;
-                x1 = subtitle.rects[0]->x + subtitle.rects[0]->w;
-                y1 = subtitle.rects[0]->y + subtitle.rects[0]->h;
-
-                // First, find total bounding rectangle
-                for (ii = 1; ii < subtitle.num_rects; ii++)
+                // Find the bounding box for all rects and skip bad ones to avoid
+                // distorting the bounding box or driving a negative frame size
+                for (ii = 0; ii < subtitle.num_rects; ii++)
                 {
+                    if (subtitle.rects[ii]->w <= 0 || subtitle.rects[ii]->h <= 0)
+                        continue;
                     if (subtitle.rects[ii]->x < x0)
                         x0 = subtitle.rects[ii]->x;
                     if (subtitle.rects[ii]->y < y0)
