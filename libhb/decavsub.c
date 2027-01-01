@@ -390,7 +390,7 @@ int decavsubWork( hb_decavsub_context_t * ctx,
         if (usedBytes < 0)
         {
             hb_error("unable to decode subtitle with %d bytes.", ctx->pkt->size);
-            return HB_WORK_OK;
+            goto done;
         }
 
         if (usedBytes == 0)
@@ -717,6 +717,8 @@ int decavsubWork( hb_decavsub_context_t * ctx,
         avsubtitle_free(&subtitle);
     }
 
+done:
+    hb_buffer_list_close(&ctx->list_pass);
     *buf_out = hb_buffer_list_clear(&ctx->list);
     return HB_WORK_OK;
 }
