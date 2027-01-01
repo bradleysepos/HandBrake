@@ -701,8 +701,14 @@ int decavsubWork( hb_decavsub_context_t * ctx,
                         for (xx = 0; xx < rect->w; xx++)
                         {
                             int pixel = yy * rect->w + xx;
-                            //map pixel to palette entry
-                            ayuv = ((uint32_t*)rect->data[1])[rect->data[0][pixel]];
+                            // Map pixel to palette entry, clamping the index
+                            // to the number of colors in the palette
+                            int color_idx = rect->data[0][pixel];
+                            if (color_idx < 0 || color_idx >= rect->nb_colors)
+                            {
+                                color_idx = 0;
+                            }
+                            ayuv = ((uint32_t*)rect->data[1])[color_idx];
 
                             lum[xx] = (ayuv >> 16) & 0xff;
                             alpha[xx] = (ayuv >> 24) & 0xff;
