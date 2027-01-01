@@ -637,6 +637,7 @@ int decavsubWork( hb_decavsub_context_t * ctx,
                 int y0 = INT_MAX;
                 int x1 = INT_MIN;
                 int y1 = INT_MIN;
+                int have_rects = 0;
 
                 // Find the bounding box for all rects and skip bad ones to avoid
                 // distorting the bounding box or driving a negative frame size
@@ -644,6 +645,9 @@ int decavsubWork( hb_decavsub_context_t * ctx,
                 {
                     if (subtitle.rects[ii]->w <= 0 || subtitle.rects[ii]->h <= 0)
                         continue;
+
+                    have_rects = 1;
+
                     if (subtitle.rects[ii]->x < x0)
                         x0 = subtitle.rects[ii]->x;
                     if (subtitle.rects[ii]->y < y0)
@@ -654,72 +658,92 @@ int decavsubWork( hb_decavsub_context_t * ctx,
                         y1 = subtitle.rects[ii]->y + subtitle.rects[ii]->h;
                 }
 
-                out = hb_frame_buffer_init(AV_PIX_FMT_YUVA444P, x1 - x0, y1 - y0);
-                if (out == NULL)
+                if (have_rects)
                 {
-                    avsubtitle_free(&subtitle);
-                    goto done;
-                }
-                memset(out->plane[3].data, 0, out->plane[3].stride*out->plane[3].height);
-
-                out->f.x             = x0;
-                out->f.y             = y0;
-                out->f.window_width  = ctx->context->width;
-                out->f.window_height = ctx->context->height;
-
-                for (ii = 0; ii < subtitle.num_rects; ii++)
-                {
-                    AVSubtitleRect *rect = subtitle.rects[ii];
-
-                    int off_x = rect->x - x0;
-                    int off_y = rect->y - y0;
-                    uint8_t *lum     = out->plane[0].data;
-                    uint8_t *chromaU = out->plane[1].data;
-                    uint8_t *chromaV = out->plane[2].data;
-                    uint8_t *alpha   = out->plane[3].data;
-
-                    lum     += off_y * out->plane[0].stride + off_x;
-                    chromaU += off_y * out->plane[1].stride + off_x;
-                    chromaV += off_y * out->plane[2].stride + off_x;
-                    alpha   += off_y * out->plane[3].stride + off_x;
-
-                    int xx, yy;
-                    uint32_t argb, ayuv;
-
-                    hb_csp_convert_f rgb2yuv_fn = hb_get_rgb2yuv_function(ctx->job->color_matrix);
-
-                    //Convert the palette at once to YUV
-                    for (xx = 0; xx < rect->nb_colors; xx++)
+                    out = hb_frame_buffer_init(AV_PIX_FMT_YUVA444P, x1 - x0, y1 - y0);
+                    if (out == NULL)
                     {
-                        argb = ((uint32_t*)rect->data[1])[xx];
-                        ayuv = rgb2yuv_fn(argb);
-                        ((uint32_t*)rect->data[1])[xx] = (ayuv & 0x00FFFFFF) | (argb & 0xFF000000);
+                        avsubtitle_free(&subtitle);
+                        goto done;
                     }
+                    memset(out->plane[3].data, 0, out->plane[3].stride*out->plane[3].height);
 
-                    for (yy = 0; yy < rect->h; yy++)
+                    out->f.x             = x0;
+                    out->f.y             = y0;
+                    out->f.window_width  = ctx->context->width;
+                    out->f.window_height = ctx->context->height;
+
+                    for (ii = 0; ii < subtitle.num_rects; ii++)
                     {
-                        for (xx = 0; xx < rect->w; xx++)
+                        AVSubtitleRect *rect = subtitle.rects[ii];
+
+                        int off_x = rect->x - x0;
+                        int off_y = rect->y - y0;
+                        uint8_t *lum     = out->plane[0].data;
+                        uint8_t *chromaU = out->plane[1].data;
+                        uint8_t *chromaV = out->plane[2].data;
+                        uint8_t *alpha   = out->plane[3].data;
+
+                        lum     += off_y * out->plane[0].stride + off_x;
+                        chromaU += off_y * out->plane[1].stride + off_x;
+                        chromaV += off_y * out->plane[2].stride + off_x;
+                        alpha   += off_y * out->plane[3].stride + off_x;
+
+                        int xx, yy;
+                        uint32_t argb, ayuv;
+
+                        hb_csp_convert_f rgb2yuv_fn = hb_get_rgb2yuv_function(ctx->job->color_matrix);
+
+                        //Convert the palette at once to YUV
+                        for (xx = 0; xx < rect->nb_colors; xx++)
                         {
-                            int pixel = yy * rect->w + xx;
-                            // Map pixel to palette entry, clamping the index
-                            // to the number of colors in the palette
-                            int color_idx = rect->data[0][pixel];
-                            if (color_idx < 0 || color_idx >= rect->nb_colors)
-                            {
-                                color_idx = 0;
-                            }
-                            ayuv = ((uint32_t*)rect->data[1])[color_idx];
-
-                            lum[xx] = (ayuv >> 16) & 0xff;
-                            alpha[xx] = (ayuv >> 24) & 0xff;
-                            chromaV[xx] = (ayuv >> 8) & 0xff;
-                            chromaU[xx] = ayuv & 0xff;
+                            argb = ((uint32_t*)rect->data[1])[xx];
+                            ayuv = rgb2yuv_fn(argb);
+                            ((uint32_t*)rect->data[1])[xx] = (ayuv & 0x00FFFFFF) | (argb & 0xFF000000);
                         }
-                        lum += out->plane[0].stride;
-                        chromaU += out->plane[1].stride;
-                        chromaV += out->plane[2].stride;
-                        alpha += out->plane[3].stride;
+
+                        for (yy = 0; yy < rect->h; yy++)
+                        {
+                            for (xx = 0; xx < rect->w; xx++)
+                            {
+                                int pixel = yy * rect->w + xx;
+                                // Map pixel to palette entry, clamping the index
+                                // to the number of colors in the palette
+                                int color_idx = rect->data[0][pixel];
+                                if (color_idx < 0 || color_idx >= rect->nb_colors)
+                                {
+                                    color_idx = 0;
+                                }
+                                ayuv = ((uint32_t*)rect->data[1])[color_idx];
+
+                                lum[xx] = (ayuv >> 16) & 0xff;
+                                alpha[xx] = (ayuv >> 24) & 0xff;
+                                chromaV[xx] = (ayuv >> 8) & 0xff;
+                                chromaU[xx] = ayuv & 0xff;
+                            }
+                            lum += out->plane[0].stride;
+                            chromaU += out->plane[1].stride;
+                            chromaV += out->plane[2].stride;
+                            alpha += out->plane[3].stride;
+                        }
                     }
+                }
+                else
+                {
+                    // No rects with usable size, nothing to draw
+                    out = hb_buffer_init( 0 );
+                    if (out == NULL)
+                    {
+                        avsubtitle_free(&subtitle);
+                        goto done;
+                    }
+
+                    out->s.flags  = HB_BUF_FLAG_EOS;
+                    out->f.x      = 0;
+                    out->f.y      = 0;
+                    out->f.width  = 0;
+                    out->f.height = 0;
+                    duration      = 0;
                 }
             }
             else
