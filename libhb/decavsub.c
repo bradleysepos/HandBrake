@@ -546,13 +546,16 @@ int decavsubWork( hb_decavsub_context_t * ctx,
             // Also, when a CC needs to be removed from the screen, ffmpeg
             // emits a single rect with only the preamble.  Detect this
             // and flag an "End Of Subtitle" EOS.
-            int ii = subtitle.num_rects - 1;
-            const char * text = ssa_text(subtitle.rects[ii]->ass);
-            if (!clear_sub && text != NULL && *text != 0)
+            if (!clear_sub && subtitle.num_rects > 0)
             {
-                int size = strlen(subtitle.rects[ii]->ass) + 1;
-                out = hb_buffer_init(size);
-                strcpy((char*)out->data, subtitle.rects[ii]->ass);
+                int ii = subtitle.num_rects - 1;
+                const char * text = ssa_text(subtitle.rects[ii]->ass);
+                if (text != NULL && *text != 0)
+                {
+                    int size = strlen(subtitle.rects[ii]->ass) + 1;
+                    out = hb_buffer_init(size);
+                    strcpy((char*)out->data, subtitle.rects[ii]->ass);
+                }
             }
             else
             {
