@@ -288,6 +288,10 @@ static void make_empty_pgs( hb_buffer_t * buf )
                     break;
                 }
             }
+            if (len <= 0)
+            {
+                break;
+            }
             ii += len;
         }
         b = b->next;
